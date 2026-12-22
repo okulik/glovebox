@@ -81,6 +81,7 @@ func staticCmd(parts ...string) func(context.Context) ([]string, error) {
 // needs hosts outside the egress allowlist. Its dependencies are only declared
 // for Python 3.14, newer than the image's. The checkout and that Python live in
 // a mounted directory because the launcher in ~/.local/bin points into them.
+// The fetch is retried because GitHub sometimes cuts it off midway.
 //
 // Arguments: tag, directory, extra `uv tool install` flags.
 const hermesScript = `set -e
@@ -90,7 +91,13 @@ if [ ! -d "$root" ]; then
   exit 1
 fi
 git init -q "$root/src"
-git -C "$root/src" fetch -q --depth 1 https://github.com/NousResearch/hermes-agent "refs/tags/$tag"
+try=1
+until git -C "$root/src" fetch -q --depth 1 https://github.com/NousResearch/hermes-agent "refs/tags/$tag"; do
+  [ "$try" -lt 3 ] || exit 1
+  try=$((try + 1))
+  echo "Hermes download failed, retrying (attempt $try of 3)..." >&2
+  sleep 2
+done
 git -C "$root/src" checkout -q --force --detach FETCH_HEAD
 UV_PYTHON_INSTALL_DIR="$root/python" uv tool install --force "$@" --python 3.14 --editable "$root/src"`
 

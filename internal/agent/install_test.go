@@ -92,14 +92,19 @@ func TestInstallAider(t *testing.T) {
 }
 
 // runHermesArgv runs the real install command with git and uv stubbed out and
-// the container-side Hermes directory swapped for root. It returns the stubs'
-// call log and the command's combined output.
+// the container-side Hermes directory swapped for root. The first
+// $STUB_FETCH_FAILURES git fetches fail. It returns the stubs' call log and the
+// command's combined output.
 func runHermesArgv(t *testing.T, argv []string, root string) (string, string, error) {
 	t.Helper()
 	bin := t.TempDir()
 	log := filepath.Join(bin, "calls.log")
-	for _, tool := range []string{"git", "uv"} {
-		stub := "#!/bin/sh\necho \"" + tool + " $* [python=$UV_PYTHON_INSTALL_DIR]\" >> '" + log + "'\n"
+	for tool, extra := range map[string]string{
+		"git":   `case "$*" in *" fetch "*) [ "$(grep -c " fetch " "$log")" -gt "${STUB_FETCH_FAILURES:-0}" ] ;; esac`,
+		"uv":    "",
+		"sleep": "",
+	} {
+		stub := "#!/bin/sh\nlog='" + log + "'\necho \"" + tool + " $* [python=$UV_PYTHON_INSTALL_DIR]\" >> \"$log\"\n" + extra + "\n"
 		if err := os.WriteFile(filepath.Join(bin, tool), []byte(stub), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -158,6 +163,38 @@ func TestHermesInstallsEditableFromPersistedCheckout(t *testing.T) {
 			}
 			if got := strings.Contains(uv, "--reinstall"); got != (name == "update") {
 				t.Errorf("--reinstall present = %v for %s", got, name)
+			}
+		})
+	}
+}
+
+// Large fetches from GitHub get cut off now and then.
+func TestHermesInstallRetriesFetch(t *testing.T) {
+	stubHermesTag(t, "v1.2.3")
+	argv, err := agent.InstallArgv(context.Background(), "hermes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		failures    string
+		wantFetches int
+		wantOK      bool
+	}{
+		{"0", 1, true},
+		{"2", 3, true},
+		{"99", 3, false},
+	} {
+		t.Run(c.failures+" failures", func(t *testing.T) {
+			t.Setenv("STUB_FETCH_FAILURES", c.failures)
+			calls, out, err := runHermesArgv(t, argv, t.TempDir())
+			if (err == nil) != c.wantOK {
+				t.Errorf("err = %v, want success %v\n%s", err, c.wantOK, out)
+			}
+			if got := strings.Count(calls, " fetch "); got != c.wantFetches {
+				t.Errorf("fetched %d times, want %d", got, c.wantFetches)
+			}
+			if got := strings.Contains(calls, "uv tool install"); got != c.wantOK {
+				t.Errorf("uv ran = %v, want %v", got, c.wantOK)
 			}
 		})
 	}

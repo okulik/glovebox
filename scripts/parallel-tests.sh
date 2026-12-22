@@ -104,9 +104,11 @@ for ((i=0; i<WORKERS; i++)); do
     mkdir -p "$GBX_CONFIG_DIR"
     cp "${REPO_ROOT}/.env.example" "$GBX_CONFIG_DIR/.env"
     cp "${REPO_ROOT}/docker/proxy/allowlist.txt" "$GBX_CONFIG_DIR/allowlist.txt"
+    # `|| rc=$?` keeps `set -e` from ending the subshell before rc is saved.
+    rc=0
     # shellcheck disable=SC2086
-    "${REPO_ROOT}/scripts/run-tests.sh" $files > "$OUTDIR/w${i}.out" 2>&1
-    echo $? > "$OUTDIR/w${i}.rc"
+    "${REPO_ROOT}/scripts/run-tests.sh" $files > "$OUTDIR/w${i}.out" 2>&1 || rc=$?
+    echo "$rc" > "$OUTDIR/w${i}.rc"
   ) &
   PIDS+=($!)
 done
@@ -167,10 +169,16 @@ for pid in "${PIDS[@]}"; do wait "$pid" || true; done
 
 RC=0
 for ((i=0; i<WORKERS; i++)); do
-  [[ -f "$OUTDIR/w${i}.out" ]] || continue
+  [[ ${TOTAL_PER_WORKER[$i]} -eq 0 ]] && continue
   printf '===== worker %d =====\n' "$i"
-  cat "$OUTDIR/w${i}.out"
-  if [[ -f "$OUTDIR/w${i}.rc" ]] && [[ "$(<"$OUTDIR/w${i}.rc")" != "0" ]]; then RC=1; fi
+  cat "$OUTDIR/w${i}.out" || true
+  # No rc file means the worker died before finishing, which is a failure too.
+  if [[ ! -f "$OUTDIR/w${i}.rc" ]]; then
+    echo "worker $i exited before finishing its tests" >&2
+    RC=1
+  elif [[ "$(<"$OUTDIR/w${i}.rc")" != "0" ]]; then
+    RC=1
+  fi
 done
 
 banner "Running ${#SERIAL_TESTS[@]} must-serial tests"
