@@ -244,3 +244,88 @@ func TestExportProject_HarnessFilter(t *testing.T) {
 		t.Fatalf("harness filter returned %+v", results)
 	}
 }
+
+// Session logs can hold secrets, so exports stay private to the user, matching
+// the mode Claude Code gives its own.
+func TestExportProject_FilesArePrivate(t *testing.T) {
+	state := t.TempDir()
+	dest := t.TempDir()
+	pid := "84f50c17172b"
+	writeFile(t, filepath.Join(state, "projects", pid, "claude", "projects", "-workspace", "aaa.jsonl"), `{"cwd":"/workspace"}`)
+
+	if _, err := ExportProject(state, t.TempDir(), pid, "claude", dest); err != nil {
+		t.Fatalf("ExportProject: %v", err)
+	}
+
+	fi, err := os.Stat(filepath.Join(dest, "projects", "-gbx-"+pid, "aaa.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fi.Mode().Perm(); got != 0o600 {
+		t.Errorf("exported file mode = %o, want 600", got)
+	}
+}
+
+// The sandbox controls its state dir, so a link planted there must not make the
+// host-side export copy files from elsewhere on the host.
+func TestExportProject_SkipsSymlinks(t *testing.T) {
+	const pid = "84f50c17172b"
+	symlink := func(t *testing.T, target, link string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cases := map[string]struct {
+		plant func(t *testing.T, claudeDir, outside string)
+		want  int
+	}{
+		"session file": {
+			plant: func(t *testing.T, claudeDir, outside string) {
+				t.Helper()
+				writeFile(t, filepath.Join(claudeDir, "projects", "-workspace", "real.jsonl"), "{}")
+				symlink(t, filepath.Join(outside, "-workspace", "secret.jsonl"),
+					filepath.Join(claudeDir, "projects", "-workspace", "secret.jsonl"))
+			},
+			want: 1,
+		},
+		"session dir": {
+			plant: func(t *testing.T, claudeDir, outside string) {
+				t.Helper()
+				symlink(t, filepath.Join(outside, "-workspace"), filepath.Join(claudeDir, "projects", "-workspace"))
+			},
+		},
+		"projects dir": {
+			plant: func(t *testing.T, claudeDir, outside string) {
+				t.Helper()
+				symlink(t, outside, filepath.Join(claudeDir, "projects"))
+			},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			state, dest, outside := t.TempDir(), t.TempDir(), t.TempDir()
+			writeFile(t, filepath.Join(outside, "-workspace", "secret.jsonl"), "secret")
+			c.plant(t, filepath.Join(state, "projects", pid, "claude"), outside)
+
+			results, err := ExportProject(state, t.TempDir(), pid, "claude", dest)
+			if err != nil {
+				t.Fatalf("ExportProject: %v", err)
+			}
+			if got := results[0].Files; got != c.want {
+				t.Errorf("exported %d files, want %d", got, c.want)
+			}
+			leaked, err := filepath.Glob(filepath.Join(dest, "projects", "*", "secret.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(leaked) > 0 {
+				t.Errorf("linked file was exported: %v", leaked)
+			}
+		})
+	}
+}

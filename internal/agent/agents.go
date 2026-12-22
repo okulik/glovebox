@@ -1,5 +1,7 @@
 package agent
 
+import "slices"
+
 // Names is the canonical, ordered set of agent/harness names glovebox supports.
 // It is the single source of truth for "which agents exist": per-project state
 // subdirs (container.go), the `gbx state-size` listing, the conversation-export
@@ -14,10 +16,5 @@ var Names = []string{"claude", "codex", "opencode", "pi", "gemini", "aider", "he
 
 // Supported reports whether name is one of the known agents.
 func Supported(name string) bool {
-	for _, n := range Names {
-		if n == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(Names, name)
 }

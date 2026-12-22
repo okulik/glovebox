@@ -24,10 +24,10 @@ const (
 type Result struct {
 	Harness string
 	PID     string
-	Files   int
 	Status  string
 	DestDir string // root the files were copied under (StatusExported only)
 	Note    string
+	Files   int
 }
 
 // harness knows how to relocate one agent's in-sandbox logs onto the host.
@@ -246,7 +246,8 @@ func copyRewriteJSONL(srcDir, destDir, newRoot string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		if err := os.WriteFile(filepath.Join(destDir, e.Name()), rewriteCwd(data, newRoot), 0o644); err != nil {
+		//nolint:gosec // G703: e.Name() is a single ReadDir entry; the root is chosen by the user.
+		if err := os.WriteFile(filepath.Join(destDir, e.Name()), rewriteCwd(data, newRoot), 0o600); err != nil {
 			return n, err
 		}
 		n++

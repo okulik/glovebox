@@ -18,6 +18,8 @@ import (
 // host locations that desktop viewers (AgentsView etc.) scan, re-tagged with
 // glovebox provenance so projects don't collide under the sandbox's shared
 // /workspace cwd.
+//
+//nolint:govet // fieldalignment: Kong-driven layout; readability over packing.
 type ExportConversationsCmd struct {
 	Harness string `name:"harness" help:"Limit to one harness (claude, codex, gemini, opencode, aider, pi, hermes). Default: all."`
 	All     bool   `name:"all" help:"Export every registered project (default: the active/-p project)."`
