@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -140,11 +141,27 @@ func (claude) supported() bool             { return true }
 func (claude) destRoot(home string) string { return filepath.Join(home, ".claude") }
 
 func (claude) export(srcDir, root, pid, workspace string) (int, error) {
-	projectsSrc := filepath.Join(srcDir, "projects")
-	entries, err := os.ReadDir(projectsSrc)
+	// The sandbox can write to srcDir, so a symlink there may point anywhere on
+	// the host. Links are skipped, and reading through os.Root keeps one swapped
+	// in mid-export from escaping srcDir.
+	src, err := os.OpenRoot(srcDir)
+	if err != nil {
+		return 0, err
+	}
+	defer src.Close()
+
+	const projectsSrc = "projects"
+	info, err := src.Lstat(projectsSrc)
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
+	if err != nil {
+		return 0, err
+	}
+	if !info.IsDir() {
+		return 0, nil
+	}
+	entries, err := fs.ReadDir(src.FS(), projectsSrc)
 	if err != nil {
 		return 0, err
 	}
@@ -172,7 +189,7 @@ func (claude) export(srcDir, root, pid, workspace string) (int, error) {
 			continue
 		}
 		destDir := filepath.Join(root, "projects", baseSlug+exportSuffix(e.Name()))
-		n, err := copyRewriteJSONL(filepath.Join(projectsSrc, e.Name()), destDir, newRoot)
+		n, err := copyRewriteJSONL(src, path.Join(projectsSrc, e.Name()), destDir, newRoot)
 		if err != nil {
 			return total, err
 		}
@@ -226,11 +243,11 @@ func (unsupported) export(string, string, string, string) (int, error) {
 	return 0, nil
 }
 
-// copyRewriteJSONL copies every *.jsonl file from srcDir into destDir (creating
-// it, overwriting existing files), rewriting the in-sandbox cwd to newRoot, and
-// returns the count copied.
-func copyRewriteJSONL(srcDir, destDir, newRoot string) (int, error) {
-	entries, err := os.ReadDir(srcDir)
+// copyRewriteJSONL copies every regular *.jsonl file from srcDir (relative to
+// src) into destDir (creating it, overwriting existing files), rewriting the
+// in-sandbox cwd to newRoot, and returns the count copied.
+func copyRewriteJSONL(src *os.Root, srcDir, destDir, newRoot string) (int, error) {
+	entries, err := fs.ReadDir(src.FS(), srcDir)
 	if err != nil {
 		return 0, err
 	}
@@ -239,10 +256,10 @@ func copyRewriteJSONL(srcDir, destDir, newRoot string) (int, error) {
 	}
 	n := 0
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
+		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(srcDir, e.Name()))
+		data, err := src.ReadFile(path.Join(srcDir, e.Name()))
 		if err != nil {
 			return n, err
 		}
