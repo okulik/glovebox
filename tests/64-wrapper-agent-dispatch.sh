@@ -41,7 +41,7 @@ test_64-wrapper-agent-dispatch_gbx_help_lists_agents_under_an_agents_heading() {
 test_64-wrapper-agent-dispatch_gbx_help_groups_stack_and_shell_commands() {
   run "${REPO_ROOT}/bin/gbx" help
   assert_success
-  assert_output --partial "stack <subcommand>"
+  assert_output --partial "stack apply"
   assert_output --partial "bash shell"
 }
 

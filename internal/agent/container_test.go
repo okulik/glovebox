@@ -54,6 +54,10 @@ func TestEnsureCreatesAndStartsWhenContainerAbsent(t *testing.T) {
 			t.Errorf("subdir not created: %s: %v", sub, err)
 		}
 	}
+	// Missing in config dirs from older versions; Docker would create it as root.
+	if _, err := os.Stat(filepath.Join(spec.Create.StateSharedDir, "hermes")); err != nil {
+		t.Errorf("shared hermes dir not created: %v", err)
+	}
 }
 
 func TestEnsureSkipsCreateWhenContainerExists(t *testing.T) {

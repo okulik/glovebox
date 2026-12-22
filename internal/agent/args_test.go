@@ -132,6 +132,7 @@ func TestBuildCreateConfigStateDirVolumes(t *testing.T) {
 	for _, want := range []string{
 		"/state/projects/aaaa1111bbbb/claude:/home/gbx/.claude",
 		"/state/shared/npm:/home/gbx/.npm",
+		"/state/shared/hermes:/home/gbx/.local/share/hermes",
 	} {
 		bindHas(t, hostCfg.Binds, want)
 	}

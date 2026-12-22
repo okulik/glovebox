@@ -144,7 +144,7 @@ use the global `-p` flag to target a non-default one.
 |---------------------------------------------------------------|--------------------------------------------------------------------------|
 | `gbx new <path>`                                              | Register a workspace; create its agent; first project becomes the default. |
 | `gbx use <id-or-prefix>`                                      | Switch the default project pointer.                                      |
-| `gbx ls [-v] [--json]`                                        | List projects (`*` marks default). `-v` adds containers; `--json` emits structured output. |
+| `gbx ls [-v] [--json]`                                        | List projects (`●` marks default). `-v` adds containers; `--json` emits structured output. |
 | `gbx rm <id> [--delete-state] [-y]`                           | Stop and remove a project's agent. State dir kept unless `--delete-state`. |
 | `gbx rm --all [--delete-state] [-y]`                          | Remove every registered project. Same state-dir rule as the single-pid form. |
 | `gbx start\|stop\|restart [<id>]`                             | Per-project agent lifecycle.                                             |
@@ -251,6 +251,10 @@ gbx update claude                # reinstall Claude Code at its latest version
 gbx update aider                 # any bundled agent: claude codex opencode pi gemini aider hermes
 gbx -p 1a2b3c update gemini      # update the agent in a specific project's container
 ```
+
+Hermes is installed from a source checkout under `state/shared/hermes/`. A
+container created by an older `gbx` lacks that mount; run `gbx rebuild` once
+before installing or updating Hermes in it.
 
 The resolved install command (npm / uv) is echoed to stderr before it runs,
 and like `gbx run` the target defaults to the active project unless `-p` is
@@ -459,8 +463,9 @@ Shared caches live at `state/shared/`:
 | Path | Purpose |
 |------|---------|
 | `npm/` | npm cache |
-| `uv-tools/` | uv tool environments (aider) |
-| `bin/` | uv-managed binaries (aider) |
+| `uv-tools/` | uv tool environments (aider, hermes) |
+| `hermes/` | Hermes source checkout and its Python, shared by all projects (about 600 MB) |
+| `bin/` | uv-managed binaries (aider, hermes) |
 | `cache/` | pip / uv build caches |
 | `shell-history/` | bash history (debug aid) |
 
@@ -653,7 +658,7 @@ gbx ls                      # lists projects, agents, stacks
 gbx rm <id>                 # stops + removes a project's agent and state
 ```
 
-Shared caches (`npm`, `uv-tools`, build caches, shell history) live under
+Shared caches (`npm`, `uv-tools`, `hermes`, build caches, shell history) live under
 `state/shared/` and are bind-mounted into every project's agent.
 
 ### Dev stack details

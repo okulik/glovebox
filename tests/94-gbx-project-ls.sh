@@ -44,14 +44,14 @@ test_94-gbx-project-ls_lists_both_projects() {
   assert_output --partial "$(basename "$ws2")"
 }
 
-test_94-gbx-project-ls_marks_active_with_asterisk() {
+test_94-gbx-project-ls_marks_active_project() {
   local pid1 pid2
   pid1="$(cat "${GBX_CONFIG_DIR}/94-state/pid1")"
   pid2="$(cat "${GBX_CONFIG_DIR}/94-state/pid2")"
   # Active is PID1 (first registered; project new only sets default when none exists).
   run "${REPO_ROOT}/bin/gbx" ls
-  echo "$output" | grep -E "^\* +${pid1}" || fail "active project not marked"
-  echo "$output" | grep -E "^  +${pid2}" || fail "inactive project shouldn't be marked"
+  echo "$output" | grep -E "^● +${pid1}" || fail "active project not marked"
+  echo "$output" | grep -E "^○ +${pid2}" || fail "inactive project shouldn't be marked"
 }
 
 test_94-gbx-project-ls_shows_agent_state() {
@@ -68,9 +68,8 @@ test_94-gbx-project-ls_verbose_shows_image_after_name() {
   pid1="$(cat "${GBX_CONFIG_DIR}/94-state/pid1")"
   run "${REPO_ROOT}/bin/gbx" ls -v
   assert_success
-  assert_output --partial "IMAGE"
-  # The agent row must carry its image right after the container name.
-  echo "$output" | grep "glovebox-agent-${pid1}" | grep -q "glovebox-agent:local" \
+  # Under pid1's node, the agent row carries its image right after the name.
+  echo "$output" | grep -A3 "$pid1" | grep -qE "agent +glovebox-agent:local" \
     || fail "agent row missing image name"
 }
 
@@ -82,7 +81,7 @@ test_94-gbx-project-ls_json_includes_image() {
 
 TESTS=(
   test_94-gbx-project-ls_lists_both_projects
-  test_94-gbx-project-ls_marks_active_with_asterisk
+  test_94-gbx-project-ls_marks_active_project
   test_94-gbx-project-ls_shows_agent_state
   test_94-gbx-project-ls_verbose_shows_image_after_name
   test_94-gbx-project-ls_json_includes_image

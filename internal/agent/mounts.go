@@ -42,6 +42,7 @@ var reservedContainerPaths = map[string]bool{
 	HomeHermes:                true,
 	HomeNpm:                   true,
 	HomeUvTools:               true,
+	HomeHermesApp:             true,
 	HomeLocalBin:              true,
 	HomeCache:                 true,
 	HomeShellHist:             true,

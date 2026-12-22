@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/alecthomas/kong"
 	"github.com/okulik/glovebox/internal/agent"
@@ -18,10 +17,6 @@ import (
 	"github.com/okulik/glovebox/internal/plugin"
 	"github.com/okulik/glovebox/internal/project"
 	"github.com/okulik/glovebox/internal/state"
-)
-
-const (
-	ProjectNewTimeout = time.Second * 30
 )
 
 // removeAgentFn is the indirection used by ProjectRmCmd so tests can swap the
@@ -200,8 +195,8 @@ func (c *ProjectNewCmd) Run(kctx *kong.Context) error {
 		return errors.New("GBX_LIBEXEC not set (should be set by bin/gbx)")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), ProjectNewTimeout)
-	defer cancel()
+	// No deadline: first use pulls images and builds the agent image.
+	ctx := context.Background()
 
 	// Bring the singleton stack up so the agent network exists before
 	// docker create runs. Tests stub this out by setting GBX_SKIP_STACK_UP=1

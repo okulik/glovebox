@@ -141,6 +141,9 @@ for src in ${TEST_FILES[@]+"${TEST_FILES[@]}"}; do
   TESTS=()
   # Clear hook functions from the previous file so they don't bleed into this one.
   unset -f setup_file teardown_file setup teardown 2>/dev/null || true
+  # Same for the image override. Files set it while being sourced, and an unset
+  # in teardown_file is lost because hooks run in a subshell.
+  unset GBX_AGENT_IMAGE
   source "$src"
 
   if run_file_scope_hook setup_file; then

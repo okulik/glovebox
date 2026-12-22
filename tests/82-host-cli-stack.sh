@@ -9,8 +9,9 @@ setup_file() {
 test_82-host-cli-stack_help_listed() {
   run "${REPO_ROOT}/bin/gbx" stack
   assert_success
-  assert_output --partial "stack apply"
-  assert_output --partial "stack down"
+  assert_output --partial "gbx stack - manage"
+  assert_output --regexp "  apply "
+  assert_output --regexp "  down "
 }
 
 test_82_apply_brings_up_redis() {

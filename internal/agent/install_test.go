@@ -3,6 +3,10 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,18 +91,95 @@ func TestInstallAider(t *testing.T) {
 	}
 }
 
-func TestInstallHermesUsesResolvedTag(t *testing.T) {
-	r := &recordingExec{}
-	origResolver := agent.HermesTagResolver
-	defer func() { agent.HermesTagResolver = origResolver }()
-	agent.HermesTagResolver = func(context.Context) (string, error) { return "v1.2.3", nil }
-
-	if err := agent.Install(context.Background(), r, "hermes"); err != nil {
-		t.Fatalf("Install hermes: %v", err)
+// runHermesArgv runs the real install command with git and uv stubbed out and
+// the container-side Hermes directory swapped for root. It returns the stubs'
+// call log and the command's combined output.
+func runHermesArgv(t *testing.T, argv []string, root string) (string, string, error) {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls.log")
+	for _, tool := range []string{"git", "uv"} {
+		stub := "#!/bin/sh\necho \"" + tool + " $* [python=$UV_PYTHON_INSTALL_DIR]\" >> '" + log + "'\n"
+		if err := os.WriteFile(filepath.Join(bin, tool), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
-	want := "uv tool install git+https://github.com/NousResearch/hermes-agent@v1.2.3"
-	if joined(r.calls[0]) != want {
-		t.Fatalf("got %q, want %q", joined(r.calls[0]), want)
+	args := slices.Clone(argv)
+	i := slices.Index(args, "/home/gbx/.local/share/hermes")
+	if i < 0 {
+		t.Fatalf("argv doesn't pass the Hermes directory: %q", args)
+	}
+	args[i] = root
+	cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
+	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+	out, err := cmd.CombinedOutput()
+	calls, _ := os.ReadFile(log)
+	return string(calls), string(out), err
+}
+
+func stubHermesTag(t *testing.T, tag string) {
+	t.Helper()
+	orig := agent.HermesTagResolver
+	t.Cleanup(func() { agent.HermesTagResolver = orig })
+	agent.HermesTagResolver = func(context.Context) (string, error) { return tag, nil }
+}
+
+// Hermes refuses to build as a wheel, so it must be installed editable from a
+// checkout. The checkout and Python have to live under the persisted root, or
+// the shared `hermes` launcher breaks when the container is recreated.
+func TestHermesInstallsEditableFromPersistedCheckout(t *testing.T) {
+	stubHermesTag(t, "v1.2.3")
+	for name, argvFn := range map[string]func(context.Context, string) ([]string, error){
+		"install": agent.InstallArgv, "update": agent.UpdateArgv,
+	} {
+		t.Run(name, func(t *testing.T) {
+			argv, err := argvFn(context.Background(), "hermes")
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			calls, out, err := runHermesArgv(t, argv, root)
+			if err != nil {
+				t.Fatalf("run: %v\n%s", err, out)
+			}
+			if !strings.Contains(calls, "https://github.com/NousResearch/hermes-agent refs/tags/v1.2.3") {
+				t.Errorf("resolved tag not fetched:\n%s", calls)
+			}
+			var uv string
+			for line := range strings.Lines(calls) {
+				if strings.HasPrefix(line, "uv ") {
+					uv = line
+				}
+			}
+			for _, want := range []string{"tool install", "--python 3.14", "--editable " + root + "/src", "[python=" + root + "/python]"} {
+				if !strings.Contains(uv, want) {
+					t.Errorf("uv call missing %q: %q", want, uv)
+				}
+			}
+			if got := strings.Contains(uv, "--reinstall"); got != (name == "update") {
+				t.Errorf("--reinstall present = %v for %s", got, name)
+			}
+		})
+	}
+}
+
+// Containers created by an older gbx lack the mount. Installing there would
+// leave a launcher that breaks on the next rebuild.
+func TestHermesInstallStopsWhenDirNotMounted(t *testing.T) {
+	stubHermesTag(t, "v1.2.3")
+	argv, err := agent.InstallArgv(context.Background(), "hermes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, out, err := runHermesArgv(t, argv, filepath.Join(t.TempDir(), "missing"))
+	if err == nil {
+		t.Fatal("want failure when the Hermes directory is missing")
+	}
+	if !strings.Contains(out, "gbx rebuild") {
+		t.Errorf("message should point to gbx rebuild, got %q", out)
+	}
+	if calls != "" {
+		t.Errorf("nothing should be installed, got:\n%s", calls)
 	}
 }
 
@@ -155,21 +236,6 @@ func TestUpdateAider(t *testing.T) {
 	}
 	if joined(r.calls[0]) != "uv tool upgrade aider-chat" {
 		t.Fatalf("got: %q", joined(r.calls[0]))
-	}
-}
-
-func TestUpdateHermesUsesResolvedTag(t *testing.T) {
-	r := &recordingExec{}
-	origResolver := agent.HermesTagResolver
-	defer func() { agent.HermesTagResolver = origResolver }()
-	agent.HermesTagResolver = func(context.Context) (string, error) { return "v9.9.9", nil }
-
-	if err := agent.Update(context.Background(), r, "hermes"); err != nil {
-		t.Fatal(err)
-	}
-	want := "uv tool install --reinstall git+https://github.com/NousResearch/hermes-agent@v9.9.9"
-	if joined(r.calls[0]) != want {
-		t.Fatalf("got %q, want %q", joined(r.calls[0]), want)
 	}
 }
 

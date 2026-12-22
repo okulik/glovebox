@@ -94,20 +94,20 @@ func ensureStackUp(ctx context.Context) error {
 	return st.Up(ctx, os.Stderr)
 }
 
-// resolveProjectTarget returns the pid for `q`, or the active pid if `q` is
-// empty.
+// resolveProjectTarget returns the pid for `q`, or the -p / default project if
+// `q` is empty. Naming one project with -p and another with `q` is an error.
 func resolveProjectTarget(q string) (string, error) {
 	if q == "" {
-		pid, err := state.ActivePID(config.GbxFromEnv().ConfigDir)
-		if err != nil {
-			return "", err
-		}
-		if pid == "" {
-			return "", errors.New("No default project. Run 'gbx use <id>' or pass an explicit id.")
-		}
-		return pid, nil
+		return targetPID()
 	}
-	return project.Resolve(config.GbxFromEnv().StateDir, q)
+	pid, err := project.Resolve(config.GbxFromEnv().StateDir, q)
+	if err != nil {
+		return "", err
+	}
+	if p := os.Getenv(config.EnvOverridePID); p != "" && p != pid {
+		return "", fmt.Errorf("-p %s conflicts with project id %s", p, pid)
+	}
+	return pid, nil
 }
 
 // targetPID resolves the per-invocation pid: GBX_OVERRIDE_PID > active project.

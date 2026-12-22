@@ -20,8 +20,8 @@ test_63-agent-state-dirs_per_agent_state_directories_exist_on_host_after_gbx_cd(
   for d in claude codex opencode pi gemini aider hermes; do
     [[ -d "${GBX_CONFIG_DIR}/state/projects/${pid}/${d}" ]] || fail "missing: state/projects/${pid}/${d}"
   done
-  # Shared dirs (uv-tools, bin) live under state/shared/.
-  for d in uv-tools bin; do
+  # Shared dirs (uv-tools, hermes, bin) live under state/shared/.
+  for d in uv-tools hermes bin; do
     [[ -d "${GBX_CONFIG_DIR}/state/shared/${d}" ]] || fail "missing: state/shared/${d}"
   done
 }
@@ -37,7 +37,7 @@ test_63-agent-state-dirs_per_agent_state_dirs_are_owned_by_host_uid_501() {
 }
 
 test_63-agent-state-dirs_per_agent_config_dirs_are_mounted_inside_the_container() {
-  for path in /home/gbx/.codex /home/gbx/.aider /home/gbx/.local/share/opencode  /home/gbx/.pi /home/gbx/.gemini /home/gbx/.hermes  /home/gbx/.local/share/uv-tools /home/gbx/.local/bin; do
+  for path in /home/gbx/.codex /home/gbx/.aider /home/gbx/.local/share/opencode  /home/gbx/.pi /home/gbx/.gemini /home/gbx/.hermes  /home/gbx/.local/share/uv-tools /home/gbx/.local/share/hermes /home/gbx/.local/bin; do
     run in_agent test -d "$path"
     assert_success
   done

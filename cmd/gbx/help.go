@@ -20,7 +20,7 @@ Projects (target the default project unless -p <id> is given):
                                      Creates the per-project agent; sets it as
                                      default if none yet.
   use <id-or-prefix>                 Set the default project.
-  ls [-v / --verbose]                List projects (* marks default). -v also
+  ls [-v / --verbose]                List projects (● marks default). -v also
                                      lists each project's agent and stack
                                      containers (name, status, labels).
   rm <id> [--delete-state] [--yes]   Stop and remove a project's agent. State

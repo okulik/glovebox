@@ -266,8 +266,12 @@ func TestProjectNewHappyPath(t *testing.T) {
 	prev := ensureAgentFn
 	t.Cleanup(func() { ensureAgentFn = prev })
 	called := false
-	ensureAgentFn = func(_ context.Context, _ dockerx.ControllerClient, _, _, _, _ string) error {
+	ensureAgentFn = func(ctx context.Context, _ dockerx.ControllerClient, _, _, _, _ string) error {
 		called = true
+		// First use pulls images and builds the agent image, which takes minutes.
+		if _, ok := ctx.Deadline(); ok {
+			t.Error("agent setup must not run under a deadline")
+		}
 		return nil
 	}
 	stdout, stderr, code := runCLI(t, "new", ws)

@@ -120,6 +120,7 @@ func buildBinds(spec CreateSpec) []string {
 		spec.StateProjDir + "/hermes:" + HomeHermes,
 		spec.StateSharedDir + "/npm:" + HomeNpm,
 		spec.StateSharedDir + "/uv-tools:" + HomeUvTools,
+		spec.StateSharedDir + "/hermes:" + HomeHermesApp,
 		spec.StateSharedDir + "/bin:" + HomeLocalBin,
 		spec.StateSharedDir + "/cache:" + HomeCache,
 		spec.StateSharedDir + "/shell-history:" + HomeShellHist,

@@ -115,6 +115,9 @@ func (c *ProjectRebuildCmd) Run(kctx *kong.Context) error {
 	if c.Controller && (c.IDOrPrefix != "" || c.All) {
 		return errors.New("gbx rebuild: --controller cannot be combined with a project id or --all")
 	}
+	if c.All && os.Getenv(config.EnvOverridePID) != "" {
+		return errors.New("gbx rebuild: --all conflicts with -p <pid>")
+	}
 	if err := requireDocker(); err != nil {
 		return err
 	}
@@ -230,7 +233,7 @@ func (c *ProjectStateSizeCmd) Run(kctx *kong.Context) error {
 	}
 	fmt.Fprintln(kctx.Stdout, "\nSHARED")
 	fmt.Fprintf(kctx.Stdout, "%-12s %s\n", "DIR", "SIZE")
-	for _, d := range []string{"npm", "uv-tools", "bin", "cache", "shell-history"} {
+	for _, d := range []string{"npm", "uv-tools", "hermes", "bin", "cache", "shell-history"} {
 		path := filepath.Join(config.GbxFromEnv().StateDir, config.SharedPath, d)
 		if _, err := os.Stat(path); err == nil {
 			size := duHuman(path)

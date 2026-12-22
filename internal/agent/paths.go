@@ -27,6 +27,7 @@ const (
 	HomeHermes     = Home + "/.hermes"
 	HomeNpm        = Home + "/.npm"
 	HomeUvTools    = Home + "/.local/share/uv-tools"
+	HomeHermesApp  = Home + "/.local/share/hermes" // checkout + Python; config is in HomeHermes
 	HomeLocalBin   = Home + "/.local/bin"
 	HomeCache      = Home + "/.cache"
 	HomeShellHist  = Home + "/.shell-history"

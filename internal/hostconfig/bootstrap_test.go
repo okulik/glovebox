@@ -35,6 +35,7 @@ func TestBootstrapCreatesStateSkeleton(t *testing.T) {
 		"state/projects",
 		"state/shared/npm",
 		"state/shared/uv-tools",
+		"state/shared/hermes",
 		"state/shared/bin",
 		"state/shared/cache",
 		"state/shared/shell-history",

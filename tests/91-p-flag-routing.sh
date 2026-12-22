@@ -46,8 +46,20 @@ test_91-p-flag_unknown_id_errors() {
   assert_failure
 }
 
+test_91-p-flag_stop_leaves_default_project_running() {
+  local pid1 pid2
+  pid1="$(cat "${GBX_CONFIG_DIR}/91-state/pid1")"
+  pid2="$(cat "${GBX_CONFIG_DIR}/91-state/pid2")"
+  "${REPO_ROOT}/bin/gbx" use "$pid1" >/dev/null
+  run "${REPO_ROOT}/bin/gbx" -p "$pid2" stop
+  assert_success
+  assert_equal "true" "$(docker inspect -f '{{.State.Running}}' "glovebox-agent-${pid1}")"
+  assert_equal "false" "$(docker inspect -f '{{.State.Running}}' "glovebox-agent-${pid2}")"
+}
+
 TESTS=(
   test_91-p-flag_id_routes_to_that_project
   test_91-p-flag_does_not_update_active
   test_91-p-flag_unknown_id_errors
+  test_91-p-flag_stop_leaves_default_project_running
 )

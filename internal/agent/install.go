@@ -76,16 +76,31 @@ func staticCmd(parts ...string) func(context.Context) ([]string, error) {
 	return func(context.Context) ([]string, error) { return cp, nil }
 }
 
+// hermesScript installs Hermes from a checkout of a release tag. Hermes blocks
+// wheel builds, which rules out `uv tool install git+...`, and its own installer
+// needs hosts outside the egress allowlist. Its dependencies are only declared
+// for Python 3.14, newer than the image's. The checkout and that Python live in
+// a mounted directory because the launcher in ~/.local/bin points into them.
+//
+// Arguments: tag, directory, extra `uv tool install` flags.
+const hermesScript = `set -e
+tag=$1 root=$2; shift 2
+if [ ! -d "$root" ]; then
+  echo "This container is missing $root. Run 'gbx rebuild' on the host, then try again." >&2
+  exit 1
+fi
+git init -q "$root/src"
+git -C "$root/src" fetch -q --depth 1 https://github.com/NousResearch/hermes-agent "refs/tags/$tag"
+git -C "$root/src" checkout -q --force --detach FETCH_HEAD
+UV_PYTHON_INSTALL_DIR="$root/python" uv tool install --force "$@" --python 3.14 --editable "$root/src"`
+
 func hermesCmd(extra ...string) func(context.Context) ([]string, error) {
 	return func(ctx context.Context) ([]string, error) {
 		tag, err := HermesTagResolver(ctx)
 		if err != nil {
 			return nil, err
 		}
-		args := []string{"uv", "tool", "install"}
-		args = append(args, extra...)
-		args = append(args, "git+https://github.com/NousResearch/hermes-agent@"+tag)
-		return args, nil
+		return append([]string{"sh", "-c", hermesScript, "install-hermes", tag, HomeHermesApp}, extra...), nil
 	}
 }
 

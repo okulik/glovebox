@@ -61,6 +61,11 @@ func Ensure(ctx context.Context, spec EnsureSpec) error {
 			return fmt.Errorf("create state subdir %s: %w", s, err)
 		}
 	}
+	// Config dirs from older versions lack this one, and Docker creates missing
+	// bind sources as root, which the agent user can't write to.
+	if err := os.MkdirAll(filepath.Join(spec.Create.StateSharedDir, "hermes"), 0o755); err != nil {
+		return fmt.Errorf("create shared hermes dir: %w", err)
+	}
 
 	// Inject glovebox guidance into each agent's conventional instruction
 	// file (state/<pid>/{claude/CLAUDE.md,codex/AGENTS.md,gemini/GEMINI.md}).

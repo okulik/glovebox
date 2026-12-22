@@ -50,7 +50,6 @@ teardown_file() {
   # from a sibling test or a previous crashed run.
   docker images --filter "reference=glovebox-agent-test-aad-*" -q 2>/dev/null \
     | xargs -r docker rmi -f >/dev/null 2>&1 || true
-  unset GBX_AGENT_IMAGE
 }
 
 test_AAD-project-rebuild_recreates_target_agent_only() {

@@ -14,7 +14,7 @@ import (
 )
 
 // Bootstrap performs the idempotent bootstrap of configDir:
-//   - state/ skeleton (projects/, shared/{npm,uv-tools,bin,cache,shell-history})
+//   - state/ skeleton (projects/, shared/{npm,uv-tools,hermes,bin,cache,shell-history})
 //   - .env (copied from <libexec>/.env.example if missing)
 //   - allowlist.txt (copied from <libexec>/docker/proxy/allowlist.txt if missing)
 //   - SyncEnvFile: append missing keys from .env.example.
@@ -44,6 +44,7 @@ func mkStateSkeleton(configDir string) error {
 		"state/projects",
 		"state/shared/npm",
 		"state/shared/uv-tools",
+		"state/shared/hermes",
 		"state/shared/bin",
 		"state/shared/cache",
 		"state/shared/shell-history",
