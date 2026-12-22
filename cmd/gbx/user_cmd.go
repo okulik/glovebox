@@ -14,6 +14,7 @@ import (
 	"github.com/okulik/glovebox/internal/agent"
 	"github.com/okulik/glovebox/internal/config"
 	"github.com/okulik/glovebox/internal/dockerx"
+	"github.com/okulik/glovebox/internal/hostconfig"
 	"github.com/okulik/glovebox/internal/stack"
 )
 
@@ -128,31 +129,45 @@ func (c *AllowCmd) Run(kctx *kong.Context) error {
 	if err != nil {
 		return err
 	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == d || trimmed == "."+d {
-			fmt.Fprintf(kctx.Stdout, "Already in allowlist: %s\n", d)
-			return nil
-		}
+	updated, coveredBy, replaced := hostconfig.AddDomain(string(data), d)
+	if coveredBy != "" {
+		fmt.Fprintf(kctx.Stdout, "Already in allowlist: %s (matched by %s)\n", d, coveredBy)
+		return nil
 	}
-	f, err := os.OpenFile(allowlist, os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	if _, werr := f.WriteString(d + "\n"); werr != nil {
-		return werr
-	}
-	fmt.Fprintf(kctx.Stdout, "Appended: %s\n", d)
 	ctx := context.Background()
 	st, err := stack.FromEnv(hostDocker, hostClient)
 	if err != nil {
 		return err
 	}
-	if err := st.RestartProxy(ctx); err != nil {
+	running, err := st.IsRunning(ctx)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintln(kctx.Stdout, "Restarted proxy. Use `gbx logs proxy` to confirm.")
+	// Rewrite in place: the proxy bind-mounts this single file, so renaming a
+	// new file over it would leave the container reading the old one.
+	//nolint:gosec // G306: squid reads this file as a different user.
+	if err := os.WriteFile(allowlist, []byte(updated), 0o644); err != nil {
+		return err
+	}
+	if running {
+		if err := st.ReloadProxy(ctx); err != nil {
+			// Don't leave behind a list that would stop the proxy from starting.
+			//nolint:gosec // G306: as above.
+			if werr := os.WriteFile(allowlist, data, 0o644); werr != nil {
+				return errors.Join(err, fmt.Errorf("restore %s: %w", allowlist, werr))
+			}
+			return fmt.Errorf("%s was not added, allowlist restored: %w", d, err)
+		}
+	}
+	for _, r := range replaced {
+		fmt.Fprintf(kctx.Stdout, "Replaced: %s (covered by %s)\n", r, d)
+	}
+	fmt.Fprintf(kctx.Stdout, "Appended: %s\n", d)
+	if running {
+		fmt.Fprintln(kctx.Stdout, "Reloaded proxy. Use `gbx logs proxy` to confirm.")
+	} else {
+		fmt.Fprintln(kctx.Stdout, "Proxy isn't running; the change applies when it starts.")
+	}
 	return nil
 }
 

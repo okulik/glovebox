@@ -159,8 +159,9 @@ applies to every command that doesn't pass **-p**.
 ## ALLOWLIST
 
 `gbx allow` *domain*
-:   Append *domain* to the shared egress allowlist and restart the Squid proxy
-    so it takes effect.
+:   Append *domain* to the shared egress allowlist and reload the Squid proxy
+    so it takes effect. A leading dot matches the domain and its subdomains,
+    and replaces any narrower entries it covers.
 
 ## INSTALL COMPLETIONS
 

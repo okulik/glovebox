@@ -324,9 +324,15 @@ error, or healthcheck timeout that the apply rolled back on.
 
 ### `gbx allow <domain>` - extend the egress allowlist
 
-Appends a domain to `~/.config/glovebox/allowlist.txt` and sends `SIGHUP`
-to Squid so the entry takes effect immediately (no restart). Lines that
-start with `.` match the domain and any subdomain.
+Appends a domain to `~/.config/glovebox/allowlist.txt` and reloads Squid so
+the entry takes effect immediately. It isn't a restart, so agents' open
+connections survive. Lines that start with `.` match the domain and any
+subdomain.
+
+Squid won't load a list where a wildcard overlaps narrower entries, so
+`gbx allow .example.com` replaces existing entries such as `example.com` and
+`api.example.com`. If Squid rejects the new list, `gbx allow` restores the
+previous one.
 
 The fastest path when something is blocked:
 
@@ -486,7 +492,7 @@ Two distinct files with two distinct purposes:
 | `~/.config/glovebox/allowlist.txt` | `egress-proxy` (Squid) | Outbound HTTPS from the agent (`gbx allow`) |
 | `docker/image-allowlist.txt` | `stack-controller` | Image registries for `gbx stack apply` pulls |
 
-The egress allowlist hot-reloads on `SIGHUP`. The image allowlist requires
+`gbx allow` hot-reloads the egress allowlist. The image allowlist requires
 a controller restart (`docker restart glovebox-stack-controller`, or the
 next time `gbx up` brings the stack up). Lines beginning with `.` in the
 egress allowlist match a domain and any subdomain; both files ignore `#`

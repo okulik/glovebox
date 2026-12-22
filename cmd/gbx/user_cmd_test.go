@@ -1,8 +1,13 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/moby/moby/api/types/container"
 
 	"github.com/okulik/glovebox/internal/config"
 	"github.com/okulik/glovebox/internal/dockerx"
@@ -53,5 +58,109 @@ func TestLogsUnknownTargetErrors(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "proxy") || !strings.Contains(stderr, "controller") {
 		t.Errorf("usage error should name both targets, got %q", stderr)
+	}
+}
+
+const reloadProxyCall = "exec " + config.ContainerEgressProxy + " argv=[squid -k reconfigure]"
+
+// setupAllow seeds an allowlist and a fake egress-proxy in the given state
+// ("" = no container), returning the allowlist path.
+func setupAllow(t *testing.T, content string, state container.ContainerState) (*dockerx.FakeHost, string) {
+	t.Helper()
+	fh := withFakeDocker(t)
+	if state != "" {
+		fake := dockerx.NewFake()
+		fake.Containers[config.ContainerEgressProxy] = dockerx.FakeContainer{ID: "x", State: string(state)}
+		hostClient = fake
+	}
+	dir := t.TempDir()
+	t.Setenv("GBX_CONFIG_DIR", dir)
+	path := filepath.Join(dir, "allowlist.txt")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return fh, path
+}
+
+func assertFile(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("%s = %q, want %q", filepath.Base(path), got, want)
+	}
+}
+
+func TestAllowWildcardReplacesCoveredEntryAndReloads(t *testing.T) {
+	fh, path := setupAllow(t, "example.com\n", container.StateRunning)
+	before, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := runCLI(t, "allow", "https://.example.com/docs")
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr)
+	}
+	assertFile(t, path, ".example.com\n")
+	if !slices.Contains(fh.Calls, reloadProxyCall) {
+		t.Errorf("expected proxy reload, got calls: %v", fh.Calls)
+	}
+	if !strings.Contains(stdout, "Replaced: example.com") {
+		t.Errorf("dropped entry not reported: %q", stdout)
+	}
+	// The proxy bind-mounts this single file, so a rename-into-place would
+	// leave the container reading the old inode.
+	after, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(before, after) {
+		t.Error("allowlist was replaced by a new file; it must be rewritten in place")
+	}
+}
+
+func TestAllowCoveredDomainLeavesFileAndProxyAlone(t *testing.T) {
+	fh, path := setupAllow(t, ".example.com\n", container.StateRunning)
+	stdout, stderr, code := runCLI(t, "allow", "api.example.com")
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr)
+	}
+	assertFile(t, path, ".example.com\n")
+	if slices.Contains(fh.Calls, reloadProxyCall) {
+		t.Errorf("no reload expected, got calls: %v", fh.Calls)
+	}
+	if !strings.Contains(stdout, ".example.com") {
+		t.Errorf("covering entry not named: %q", stdout)
+	}
+}
+
+func TestAllowRestoresFileWhenReloadFails(t *testing.T) {
+	fh, path := setupAllow(t, "go.dev\n", container.StateRunning)
+	fh.ExecErr = &dockerx.ExitError{Code: 1}
+	_, stderr, code := runCLI(t, "allow", "example.com")
+	if code == 0 {
+		t.Fatal("want non-zero exit when the proxy rejects the allowlist")
+	}
+	assertFile(t, path, "go.dev\n")
+	if !strings.Contains(stderr, "example.com") {
+		t.Errorf("error should name the domain that wasn't added: %q", stderr)
+	}
+}
+
+func TestAllowWithProxyDownSavesWithoutReloading(t *testing.T) {
+	for _, state := range []container.ContainerState{"", container.StateExited} {
+		t.Run("state="+string(state), func(t *testing.T) {
+			fh, path := setupAllow(t, "go.dev\n", state)
+			_, stderr, code := runCLI(t, "allow", "example.com")
+			if code != 0 {
+				t.Fatalf("exit=%d stderr=%q", code, stderr)
+			}
+			assertFile(t, path, "go.dev\nexample.com\n")
+			if slices.Contains(fh.Calls, reloadProxyCall) {
+				t.Errorf("no reload expected, got calls: %v", fh.Calls)
+			}
+		})
 	}
 }

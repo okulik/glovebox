@@ -24,11 +24,6 @@ ENV DEBIAN_FRONTEND=noninteractive \
      LC_ALL=en_US.UTF-8
 
 # --- Bootstrap curl, add external apt sources -------------------------------
-# Both repo keys are fetched straight into /etc/apt/keyrings: the gh keyring
-# ships in binary form, and apt (>= 2.4) accepts NodeSource's ASCII-armored
-# key as-is via a .asc signed-by path - no gnupg/dearmor needed. Writing the
-# nodesource.list by hand replaces the setup_NN.x script, which re-ran
-# apt-get update and left ~20MB of lists baked into this layer.
 ARG NODE_MAJOR=22
 RUN apt-get update \
      && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -45,10 +40,6 @@ RUN apt-get update \
      > /etc/apt/sources.list.d/github-cli.list
 
 # --- All packages in one pass -----------------------------------------------
-# Deliberately absent: build-essential (agents install via prebuilt npm
-# packages / Python wheels), sudo+gosu (the container runs as 501:20 with
-# CapDrop=ALL and no-new-privileges, so privilege elevation can never work),
-# pip+venv (uv owns Python tooling). libcap2-bin stays: tests use capsh.
 RUN apt-get update \
      && apt-get install -y --no-install-recommends \
      git \
@@ -59,6 +50,7 @@ RUN apt-get update \
      nodejs \
      python3 \
      gh \
+     make \
      && sed -i '/^# *en_US.UTF-8 UTF-8/s/^# *//' /etc/locale.gen \
      && locale-gen \
      && rm -rf /var/lib/apt/lists/*
@@ -73,9 +65,6 @@ RUN curl -fsSL https://astral.sh/uv/install.sh \
      && /usr/local/bin/uv --version
 
 # --- gbxa: agent wrapper binary + per-agent symlinks ------------------------
-# A single Go binary dispatched by argv[0]. Each of the 7 agent names is a
-# symlink to /usr/local/bin/gbxa, as is gbx-stack. `gbxa update <agent>`
-# remains as a subcommand for the host-side `gbx update <agent>` to drive.
 RUN install -d /opt/gbx /etc/glovebox
 COPY --from=gbxa-build /out/gbxa /usr/local/bin/gbxa
 RUN ln -s /usr/local/bin/gbxa /usr/local/bin/claude \

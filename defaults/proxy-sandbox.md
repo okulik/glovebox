@@ -31,6 +31,6 @@
 
   ## After the operator runs `gbx allow`
 
-  `gbx allow <domain>` appends the domain to the allowlist and restarts the egress
-  proxy (a quick container restart - you don't need to restart your session). Once
-  it's done, retry the original request.
+  `gbx allow <domain>` appends the domain to the allowlist and reloads the egress
+  proxy (you don't need to restart your session). Once it's done, retry the
+  original request.

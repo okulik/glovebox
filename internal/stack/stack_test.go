@@ -169,14 +169,17 @@ func TestIsRunningFalseWhenExited(t *testing.T) {
 	}
 }
 
-func TestRestartProxyTargetsProxyContainer(t *testing.T) {
+func TestReloadProxyReconfiguresWithoutRestarting(t *testing.T) {
 	s, _, host := newTestStack(t)
-	if err := s.RestartProxy(context.Background()); err != nil {
-		t.Fatalf("RestartProxy: %v", err)
+	if err := s.ReloadProxy(context.Background()); err != nil {
+		t.Fatalf("ReloadProxy: %v", err)
 	}
-	want := "restart " + config.ContainerEgressProxy
-	if !slices.Contains(host.Calls, want) {
-		t.Errorf("expected call %q in %v", want, host.Calls)
+	want := []string{"exec " + config.ContainerEgressProxy + " argv=[squid -k reconfigure]"}
+	if !slices.Equal(host.Calls, want) {
+		t.Errorf("calls = %v, want %v", host.Calls, want)
+	}
+	if host.LastExec.In == nil {
+		t.Error("In must be set, or the exec consumes the caller's terminal input")
 	}
 }
 

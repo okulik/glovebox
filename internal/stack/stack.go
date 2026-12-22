@@ -6,6 +6,7 @@
 package stack
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/moby/moby/api/types/container"
@@ -63,10 +65,23 @@ func (s *Stack) IsRunning(ctx context.Context) (bool, error) {
 	return state == string(container.StateRunning), nil
 }
 
-// RestartProxy restarts the egress-proxy. This is what `gbx allow` runs
-// after appending a new domain to the allowlist so squid re-reads the file.
-func (s *Stack) RestartProxy(ctx context.Context) error {
-	return s.Host.RestartContainer(ctx, config.ContainerEgressProxy)
+// ReloadProxy makes the running squid re-read its config and allowlist. This is
+// what `gbx allow` runs after editing the allowlist. Unlike a container restart
+// it keeps open tunnels alive, and if squid rejects the new config it reports
+// an error while the running proxy carries on with the old one.
+func (s *Stack) ReloadProxy(ctx context.Context) error {
+	var out bytes.Buffer
+	err := s.Host.Exec(ctx, dockerx.ExecSpec{
+		Container: config.ContainerEgressProxy,
+		Argv:      []string{"squid", "-k", "reconfigure"},
+		In:        strings.NewReader(""),
+		Out:       &out,
+		Err:       &out,
+	})
+	if err != nil {
+		return fmt.Errorf("reload %s: %w\n%s", config.ContainerEgressProxy, err, out.String())
+	}
+	return nil
 }
 
 // ProxyLogs streams the squid access log to the caller's terminal. Mirrors
